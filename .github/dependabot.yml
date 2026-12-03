@@ -48,6 +48,12 @@ updates:
       # deliberate migration PR, not a dependabot bump (see #221).
       - dependency-name: '@tanstack/react-table'
         update-types: ['version-update:semver-major']
+      # Hold @testing-library/jest-dom at 7.x. v8 requires vitest>=5 <6 as a
+      # peer, but vitest is intentionally held at 4.x until @storybook/addon-vitest
+      # ships a ^5 peer (see the vitest ignore above, #291). Drop this ignore when
+      # the vitest hold is lifted.
+      - dependency-name: '@testing-library/jest-dom'
+        update-types: ['version-update:semver-major']
     labels:
       - 'dependencies'
 

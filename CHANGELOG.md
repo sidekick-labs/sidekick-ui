@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`FormField` now automatically links its error message and label to the child control.** Previously, callers had to manually set `aria-describedby` on the child input to point at `{inputId}-error`, and `htmlFor` only worked when `inputId` was provided. Both are now wired automatically.
+
+  - **Id resolution:** `FormField` resolves the field id as `inputId` (if given) → the single child element's own `id` prop (if any) → a stable `React.useId()`-generated id. The resolved id is used for `FormLabel htmlFor` and for the error element's `id` (`{resolvedId}-error`), so label association works even when `inputId` is omitted.
+  - **Child enhancement:** when `children` is exactly one valid React element, `FormField` clones it and injects: the resolved `id` (only if the child has none); `aria-describedby` pointing at the error element (merged with any existing value, space-separated, no duplicates) when `error` is set; and `aria-invalid={true}` when `error` is set (skipped if the child already sets `aria-invalid`).
+  - **Multiple children** are left untouched; `inputId` continues to work as before in those cases.
+  - **Existing manual wiring is preserved and merged:** if a child already carries `aria-describedby`, the error id is appended without duplication. Callers that were already passing `aria-describedby` by hand do not need to change.
+
 ## [0.14.0] - 2026-10-07
 
 ### Added

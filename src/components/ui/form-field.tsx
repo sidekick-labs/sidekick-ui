@@ -121,12 +121,17 @@ export interface FormFieldProps extends React.HTMLAttributes<HTMLDivElement> {
   label?: string
   error?: string
   /**
-   * Associates the label and error message with the input.
-   * Pass the same value as the input's `id` prop. The label will get
-   * `htmlFor={inputId}` and the error message will get `id="{inputId}-error"`.
+   * Associates the label and error message with the input control.
    *
-   * For full screen reader support, set `aria-describedby="{inputId}-error"`
-   * on the child input element manually.
+   * When provided, `inputId` is used as the control's `id`, the label's
+   * `htmlFor`, and the base for the error element's `id` (`{inputId}-error`).
+   *
+   * When omitted, FormField resolves the id automatically: it uses the single
+   * child element's own `id` prop if present, otherwise it generates a stable
+   * id with `React.useId()`. The resolved id is injected into the child control
+   * automatically — you do not need to wire `aria-describedby` or `aria-invalid`
+   * by hand; FormField adds them when `error` is set. If you do supply them on
+   * the child, your values are preserved and merged.
    */
   inputId?: string
   children: React.ReactNode
@@ -134,12 +139,69 @@ export interface FormFieldProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const FormField = React.forwardRef<HTMLDivElement, FormFieldProps>(
   ({ className, label, error, inputId, children, ...props }, ref) => {
-    const errorId = inputId && error ? `${inputId}-error` : undefined
+    // useId must be called unconditionally (Rules of Hooks).
+    // The generated id is only used when neither inputId nor the child's own id
+    // is available.
+    const generatedId = React.useId()
+
+    // Resolve the effective field id:
+    //   1. explicit inputId prop
+    //   2. the single child element's own id prop (if any)
+    //   3. the generated id
+    let resolvedId: string = generatedId
+    if (inputId) {
+      resolvedId = inputId
+    } else {
+      const onlyChild =
+        React.Children.count(children) === 1 ? React.Children.toArray(children)[0] : null // eslint-disable-line @eslint-react/no-children-count, @eslint-react/no-children-to-array
+      if (React.isValidElement(onlyChild)) {
+        const childWithProps = onlyChild as React.ReactElement<Record<string, unknown>>
+        if (typeof childWithProps.props.id === 'string' && childWithProps.props.id) {
+          resolvedId = childWithProps.props.id
+        }
+      }
+    }
+
+    const errorId = error ? `${resolvedId}-error` : undefined
+
+    // Enhance a single child element with the resolved id, aria-describedby,
+    // and aria-invalid when an error is present. Leave multiple children,
+    // fragment children, and non-element children untouched so that custom
+    // compositions still work.
+    let enhancedChildren: React.ReactNode = children
+    const childArray = React.Children.toArray(children) // eslint-disable-line @eslint-react/no-children-to-array
+    if (childArray.length === 1 && React.isValidElement(childArray[0])) {
+      const child = childArray[0] as React.ReactElement<Record<string, unknown>>
+      const childProps: Record<string, unknown> = {}
+
+      // Inject id only if the child doesn't already have one
+      if (!child.props.id) {
+        childProps.id = resolvedId
+      }
+
+      if (error && errorId) {
+        // Merge aria-describedby (space-separated, no duplicates)
+        const existing =
+          typeof child.props['aria-describedby'] === 'string' ? child.props['aria-describedby'] : ''
+        const parts = existing ? existing.split(/\s+/) : []
+        if (!parts.includes(errorId)) {
+          parts.push(errorId)
+        }
+        childProps['aria-describedby'] = parts.join(' ')
+
+        // Set aria-invalid only if the child doesn't already set it
+        if (!('aria-invalid' in child.props)) {
+          childProps['aria-invalid'] = true
+        }
+      }
+
+      enhancedChildren = React.cloneElement(child, childProps) // eslint-disable-line @eslint-react/no-clone-element
+    }
 
     return (
       <div ref={ref} className={cn(className)} {...props}>
-        {label && <FormLabel htmlFor={inputId}>{label}</FormLabel>}
-        {children}
+        {label && <FormLabel htmlFor={resolvedId}>{label}</FormLabel>}
+        {enhancedChildren}
         {error && (
           <p id={errorId} className="text-xs text-[var(--color-danger-text)] mt-1" role="alert">
             {error}

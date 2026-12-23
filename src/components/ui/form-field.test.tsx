@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, cleanup, within, getByLabelText, act } from '@testing-library/react'
 import { createRef, useState } from 'react'
 import { FormField, FormInput, FormSelect, FormTextarea, FormLabel } from './form-field'
@@ -427,6 +427,35 @@ describe('FormField', () => {
     expect(input).toBeInTheDocument()
   })
 
+  it('does not inject id onto a component wrapper that owns its own subtree (custom wrapper + inputId)', () => {
+    // When inputId is set and the child is a React component that renders its
+    // own children (e.g. <InputGroup><input id="email"/></InputGroup>), FormField
+    // must NOT inject the resolved id onto the wrapper — the wrapper's rendered
+    // div would receive the duplicate id while the label resolves to the inner
+    // input (which already has the correct id from its own prop).
+    function InputGroup({
+      children,
+      ...rest
+    }: { children: React.ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
+      return <div {...rest}>{children}</div>
+    }
+    const { container } = render(
+      <FormField label="Email" inputId="email">
+        <InputGroup>
+          <input id="email" />
+        </InputGroup>
+      </FormField>,
+    )
+    // The wrapper div must NOT receive the form-field id
+    const wrapperDiv = container.querySelector('input')!.parentElement as HTMLDivElement
+    expect(wrapperDiv.tagName).toBe('DIV')
+    expect(wrapperDiv.getAttribute('id')).not.toBe('email')
+    // The label still resolves to the inner input via inputId
+    const input = getByLabelText(container, 'Email')
+    expect(input).toBeInTheDocument()
+    expect(input.tagName).toBe('INPUT')
+  })
+
   it('does not enhance a native wrapper div (only form control tags and components)', () => {
     const { container } = render(
       <FormField inputId="email" error="Required">
@@ -448,6 +477,10 @@ describe('FormField', () => {
     // A fragment wrapping the sole input means soleElement is null (the fragment
     // is filtered out, leaving 0 enhanceable elements). The input inside renders
     // unchanged.
+    //
+    // We also spy on console.error so the test would catch a React warning that
+    // would fire if FormField tried to cloneElement with invalid props on a Fragment.
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { container } = render(
       <FormField inputId="email" error="Required">
         <>
@@ -459,6 +492,10 @@ describe('FormField', () => {
     // The input must not have been given aria-describedby by FormField
     // (the fragment wrapper is left untouched, so no enhancement reaches the input).
     expect(container.querySelector('input')!.hasAttribute('aria-describedby')).toBe(false)
+    // No React warnings should have been emitted — if the Fragment guard were
+    // removed, cloneElement on a Fragment would fire a React invariant error.
+    expect(errorSpy).not.toHaveBeenCalled()
+    errorSpy.mockRestore()
   })
 
   it('false/null siblings do not break label association (single real child)', () => {

@@ -148,15 +148,25 @@ export interface FormFieldProps extends React.HTMLAttributes<HTMLDivElement> {
    * id with `React.useId()`. The resolved id is then used for label association
    * and the error element.
    *
-   * When `children` is exactly one React element that is a form control or a
-   * component (not a generic wrapper like `<div>`), FormField enhances it
-   * automatically:
-   * - `id` is injected if the child has no `id` and `inputId` is not provided
-   *   (auto-id only; when `inputId` is set the child should already carry it).
+   * When `children` is exactly one valid React element, `FormField` clones it
+   * and injects accessibility attributes automatically. The child must forward
+   * unknown props to its inner control (e.g. via `{...props}` spread); React
+   * component children that render their own children without forwarding `id`
+   * and the aria props will not be linked correctly.
+   *
+   * - `id` is injected when the child has none and either no `inputId` is set,
+   *   the child is a native form control tag (`input`, `select`, `textarea`),
+   *   or the child accepts no JSX children of its own (leaf component).
+   *   Component wrappers that carry their own subtree (e.g. a custom
+   *   `<InputGroup>` with a child `<input id="email"/>`) are left untouched
+   *   because the inner control already carries the correct id.
    * - When `error` is set, `aria-describedby` is merged with any existing
    *   value (space-separated, no duplicates).
    * - When `error` is set, `aria-invalid={true}` is added unless the child
    *   already declares `aria-invalid`.
+   *
+   * Native wrapper elements (`<div>`, etc.) and React Fragments are skipped;
+   * they cannot reliably forward aria props to the control inside.
    *
    * Multiple children are left untouched. Existing manual wiring is preserved
    * and merged — consumers that already pass `aria-describedby` by hand do not
@@ -207,10 +217,24 @@ const FormField = React.forwardRef<HTMLDivElement, FormFieldProps>(
     // child is enhanceable (a form control or a component, not a wrapper div).
     const injectProps: Record<string, unknown> = {}
     if (soleElement && isEnhanceable(soleElement.type)) {
-      // Inject the resolved id if the child has none. `isEnhanceable` already
-      // excludes native wrapper elements (e.g. <div>), so injection is safe
-      // whether or not inputId is provided.
-      if (!soleElement.props.id) {
+      // Inject the resolved id only when:
+      //   - the child has no id of its own, AND
+      //   - at least one of:
+      //       a) no explicit inputId (auto-id; always safe to inject),
+      //       b) the child is a native form control (string tag; injection goes
+      //          directly to the right element), OR
+      //       c) the component has no JSX children of its own (leaf component,
+      //          e.g. <FormInput />) — it forwards id via ...props spread.
+      //
+      // This prevents injecting id onto a component wrapper that renders its
+      // own subtree, e.g. <InputGroup><input id="email"/></InputGroup> when
+      // inputId is set: the wrapper's rendered div would receive the duplicate id
+      // rather than the inner control.  The inner control already carries the
+      // right id explicitly, so the label resolves correctly without injection.
+      if (
+        !soleElement.props.id &&
+        (!inputId || typeof soleElement.type === 'string' || soleElement.props.children == null)
+      ) {
         injectProps.id = resolvedId
       }
 
@@ -226,8 +250,10 @@ const FormField = React.forwardRef<HTMLDivElement, FormFieldProps>(
         }
         injectProps['aria-describedby'] = parts.join(' ')
 
-        // Set aria-invalid only if the child doesn't already set it
-        if (!('aria-invalid' in soleElement.props)) {
+        // Set aria-invalid only if the child doesn't already declare it.
+        // Use === undefined rather than 'in' so a child that explicitly passes
+        // aria-invalid={undefined} is treated the same as one that omits it.
+        if (soleElement.props['aria-invalid'] === undefined) {
           injectProps['aria-invalid'] = true
         }
       }

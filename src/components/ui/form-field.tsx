@@ -117,21 +117,50 @@ const FormTextarea = React.forwardRef<HTMLTextAreaElement, FormTextareaProps>(
 )
 FormTextarea.displayName = 'FormTextarea'
 
+/** Native element types that accept id/aria props and act as form controls. */
+const FORM_CONTROL_TAGS = new Set(['input', 'select', 'textarea'])
+
+/**
+ * Returns true if the element type is eligible for auto-linking.
+ * React components (non-string types) are assumed to forward props to their
+ * inner control. For native DOM elements, only the core form control tags
+ * are enhanced — wrapper elements like `<div>` are left untouched so that
+ * their inner controls are not accidentally labelled via the wrapper.
+ */
+function isEnhanceable(type: string | React.JSXElementConstructor<unknown>): boolean {
+  if (typeof type === 'string') {
+    return FORM_CONTROL_TAGS.has(type)
+  }
+  return true // React component: assumed to forward id/aria props
+}
+
 export interface FormFieldProps extends React.HTMLAttributes<HTMLDivElement> {
   label?: string
   error?: string
   /**
    * Associates the label and error message with the input control.
    *
-   * When provided, `inputId` is used as the control's `id`, the label's
-   * `htmlFor`, and the base for the error element's `id` (`{inputId}-error`).
+   * When provided, `inputId` is used as the base for `FormLabel htmlFor` and
+   * for the error element's `id` (`{inputId}-error`).
    *
    * When omitted, FormField resolves the id automatically: it uses the single
    * child element's own `id` prop if present, otherwise it generates a stable
-   * id with `React.useId()`. The resolved id is injected into the child control
-   * automatically — you do not need to wire `aria-describedby` or `aria-invalid`
-   * by hand; FormField adds them when `error` is set. If you do supply them on
-   * the child, your values are preserved and merged.
+   * id with `React.useId()`. The resolved id is then used for label association
+   * and the error element.
+   *
+   * When `children` is exactly one React element that is a form control or a
+   * component (not a generic wrapper like `<div>`), FormField enhances it
+   * automatically:
+   * - `id` is injected if the child has no `id` and `inputId` is not provided
+   *   (auto-id only; when `inputId` is set the child should already carry it).
+   * - When `error` is set, `aria-describedby` is merged with any existing
+   *   value (space-separated, no duplicates).
+   * - When `error` is set, `aria-invalid={true}` is added unless the child
+   *   already declares `aria-invalid`.
+   *
+   * Multiple children are left untouched. Existing manual wiring is preserved
+   * and merged — consumers that already pass `aria-describedby` by hand do not
+   * need to change.
    */
   inputId?: string
   children: React.ReactNode
@@ -144,59 +173,85 @@ const FormField = React.forwardRef<HTMLDivElement, FormFieldProps>(
     // is available.
     const generatedId = React.useId()
 
+    // Collect valid, non-Fragment React elements, skipping null/false/undefined.
+    // Using forEach so that both passes (id resolution and cloning) see exactly
+    // the same set of elements regardless of null/false siblings.
+    const validElements: React.ReactElement[] = []
+    // eslint-disable-next-line @eslint-react/no-children-for-each
+    React.Children.forEach(children, (child) => {
+      if (React.isValidElement(child) && child.type !== React.Fragment) {
+        validElements.push(child as React.ReactElement<Record<string, unknown>>)
+      }
+    })
+    const soleElement =
+      validElements.length === 1
+        ? (validElements[0] as React.ReactElement<Record<string, unknown>>)
+        : null
+
     // Resolve the effective field id:
     //   1. explicit inputId prop
-    //   2. the single child element's own id prop (if any)
+    //   2. the sole enhanceable child element's own id prop (if any)
     //   3. the generated id
     let resolvedId: string = generatedId
     if (inputId) {
       resolvedId = inputId
-    } else {
-      const onlyChild =
-        React.Children.count(children) === 1 ? React.Children.toArray(children)[0] : null // eslint-disable-line @eslint-react/no-children-count, @eslint-react/no-children-to-array
-      if (React.isValidElement(onlyChild)) {
-        const childWithProps = onlyChild as React.ReactElement<Record<string, unknown>>
-        if (typeof childWithProps.props.id === 'string' && childWithProps.props.id) {
-          resolvedId = childWithProps.props.id
-        }
+    } else if (soleElement && isEnhanceable(soleElement.type)) {
+      if (typeof soleElement.props.id === 'string' && soleElement.props.id) {
+        resolvedId = soleElement.props.id
       }
     }
 
     const errorId = error ? `${resolvedId}-error` : undefined
 
-    // Enhance a single child element with the resolved id, aria-describedby,
-    // and aria-invalid when an error is present. Leave multiple children,
-    // fragment children, and non-element children untouched so that custom
-    // compositions still work.
-    let enhancedChildren: React.ReactNode = children
-    const childArray = React.Children.toArray(children) // eslint-disable-line @eslint-react/no-children-to-array
-    if (childArray.length === 1 && React.isValidElement(childArray[0])) {
-      const child = childArray[0] as React.ReactElement<Record<string, unknown>>
-      const childProps: Record<string, unknown> = {}
-
-      // Inject id only if the child doesn't already have one
-      if (!child.props.id) {
-        childProps.id = resolvedId
+    // Build the props to inject into the sole child. Only inject when the
+    // child is enhanceable (a form control or a component, not a wrapper div).
+    const injectProps: Record<string, unknown> = {}
+    if (soleElement && isEnhanceable(soleElement.type)) {
+      // Inject id only in the auto-id scenario (inputId is absent and the child
+      // has no id). When inputId is provided, the child should already carry it;
+      // injecting would put the form-field id onto a wrapper element, breaking
+      // the label association.
+      if (!inputId && !soleElement.props.id) {
+        injectProps.id = resolvedId
       }
 
       if (error && errorId) {
         // Merge aria-describedby (space-separated, no duplicates)
         const existing =
-          typeof child.props['aria-describedby'] === 'string' ? child.props['aria-describedby'] : ''
+          typeof soleElement.props['aria-describedby'] === 'string'
+            ? soleElement.props['aria-describedby']
+            : ''
         const parts = existing ? existing.split(/\s+/) : []
         if (!parts.includes(errorId)) {
           parts.push(errorId)
         }
-        childProps['aria-describedby'] = parts.join(' ')
+        injectProps['aria-describedby'] = parts.join(' ')
 
         // Set aria-invalid only if the child doesn't already set it
-        if (!('aria-invalid' in child.props)) {
-          childProps['aria-invalid'] = true
+        if (!('aria-invalid' in soleElement.props)) {
+          injectProps['aria-invalid'] = true
         }
       }
-
-      enhancedChildren = React.cloneElement(child, childProps) // eslint-disable-line @eslint-react/no-clone-element
     }
+
+    const hasInjection = soleElement !== null && Object.keys(injectProps).length > 0
+
+    // Always clone via Children.map so the output shape stays stable across
+    // renders, preventing React from remounting the control when a conditional
+    // sibling (e.g. {flag && <p>…</p>}) toggles between null and a real node.
+    // eslint-disable-next-line @eslint-react/no-children-map
+    const enhancedChildren = React.Children.map(children, (child) => {
+      if (hasInjection && child === soleElement) {
+        // soleElement is non-null here because hasInjection is true only when
+        // soleElement is non-null.
+        // eslint-disable-next-line @eslint-react/no-clone-element
+        return React.cloneElement(
+          soleElement as React.ReactElement<Record<string, unknown>>,
+          injectProps,
+        )
+      }
+      return child
+    })
 
     return (
       <div ref={ref} className={cn(className)} {...props}>

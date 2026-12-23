@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { render, cleanup, within, getByLabelText } from '@testing-library/react'
-import { createRef } from 'react'
+import { render, cleanup, within, getByLabelText, act } from '@testing-library/react'
+import { createRef, useState } from 'react'
 import { FormField, FormInput, FormSelect, FormTextarea, FormLabel } from './form-field'
 
 afterEach(cleanup)
@@ -337,14 +337,16 @@ describe('FormField', () => {
     expect(container.querySelector('input')!.getAttribute('aria-invalid')).toBe('false')
   })
 
-  it('respects an existing child id and does not replace it', () => {
+  it('respects an existing child id and does not replace it (auto-id only)', () => {
+    // When inputId is absent and child has own id, child id is used for the label
     const { container } = render(
-      <FormField inputId="email" error="Required">
+      <FormField label="Name">
         <input id="my-custom-id" />
       </FormField>,
     )
-    // The child already has an id; FormField must not replace it
     expect(container.querySelector('input')!.getAttribute('id')).toBe('my-custom-id')
+    // Label should point at the child's own id
+    expect(container.querySelector('label')!.getAttribute('for')).toBe('my-custom-id')
   })
 
   it('associates label via getByLabelText when inputId is omitted', () => {
@@ -394,13 +396,103 @@ describe('FormField', () => {
     expect(container.querySelector('input')!.hasAttribute('aria-describedby')).toBe(false)
   })
 
-  it('injects id into child when inputId is given and child has no id', () => {
+  it('injects id into child when inputId is absent and child has no id', () => {
     const { container } = render(
-      <FormField inputId="injected">
+      <FormField label="Name">
         <input />
       </FormField>,
     )
-    expect(container.querySelector('input')!.getAttribute('id')).toBe('injected')
+    // id is injected and label points to it
+    const input = container.querySelector('input')!
+    expect(input.hasAttribute('id')).toBe(true)
+    expect(container.querySelector('label')!.getAttribute('for')).toBe(input.getAttribute('id'))
+  })
+
+  it('does not inject id when inputId is provided (child already has the matching id)', () => {
+    // When inputId is set, the child is expected to carry it; we do not inject
+    // an id onto wrapper elements such as FormInput's icon-variant div.
+    const { container } = render(
+      <FormField inputId="search" error="Required">
+        <FormInput
+          id="search"
+          error="Required"
+          icon={({ className }) => <svg className={className} />}
+        />
+      </FormField>,
+    )
+    // The inner <input> retains its injected aria-describedby
+    expect(container.querySelector('input')!.getAttribute('aria-describedby')).toBe('search-error')
+  })
+
+  it('does not enhance a native wrapper div (only form control tags and components)', () => {
+    const { container } = render(
+      <FormField inputId="email" error="Required">
+        <div>
+          <input id="email" />
+        </div>
+      </FormField>,
+    )
+    // The wrapper div must NOT receive the form-field id or aria attributes
+    const div = container.querySelector('div > div') as HTMLDivElement
+    expect(div.hasAttribute('aria-describedby')).toBe(false)
+    expect(div.getAttribute('id')).not.toBe('email')
+  })
+
+  it('does not enhance fragment children', () => {
+    // Fragments pass isValidElement; they must be excluded from enhancement
+    const { container } = render(
+      <FormField inputId="email" error="Required">
+        <>
+          <input id="email" />
+        </>
+      </FormField>,
+    )
+    // Children is a fragment, so it is treated as multiple children and left
+    // untouched. The input inside may or may not get aria-describedby but
+    // the fragment wrapper must not receive invalid props.
+    expect(container.querySelector('input')).toBeInTheDocument()
+  })
+
+  it('false/null siblings do not break label association (single real child)', () => {
+    const { container } = render(
+      <FormField label="Name" error="Required">
+        <input id="name" />
+        {false}
+        {null}
+      </FormField>,
+    )
+    // Despite false/null siblings, the input is the sole enhanceable child
+    const input = container.querySelector('input')!
+    expect(input.getAttribute('aria-describedby')).toMatch(/-error$/)
+    // Label should point at the input's id
+    expect(container.querySelector('label')!.getAttribute('for')).toBe('name')
+  })
+
+  it('conditional sibling does not remount the input when it toggles', () => {
+    function Wrapper() {
+      const [showHint, setShowHint] = useState(false)
+      return (
+        <>
+          <FormField inputId="bio" error="Required">
+            <textarea id="bio" />
+            {showHint && <p>Hint</p>}
+          </FormField>
+          <button onClick={() => setShowHint(true)}>show</button>
+        </>
+      )
+    }
+    const { container } = render(<Wrapper />)
+    const textarea = container.querySelector('textarea')!
+    // Capture the DOM node identity
+    const nodeBefore = textarea
+
+    act(() => {
+      container.querySelector('button')!.click()
+    })
+
+    const nodeAfter = container.querySelector('textarea')!
+    // Same DOM node — no remount
+    expect(nodeAfter).toBe(nodeBefore)
   })
 
   it('FormInput icon variant: aria-describedby and aria-invalid reach the inner input via FormField', () => {

@@ -207,11 +207,10 @@ const FormField = React.forwardRef<HTMLDivElement, FormFieldProps>(
     // child is enhanceable (a form control or a component, not a wrapper div).
     const injectProps: Record<string, unknown> = {}
     if (soleElement && isEnhanceable(soleElement.type)) {
-      // Inject id only in the auto-id scenario (inputId is absent and the child
-      // has no id). When inputId is provided, the child should already carry it;
-      // injecting would put the form-field id onto a wrapper element, breaking
-      // the label association.
-      if (!inputId && !soleElement.props.id) {
+      // Inject the resolved id if the child has none. `isEnhanceable` already
+      // excludes native wrapper elements (e.g. <div>), so injection is safe
+      // whether or not inputId is provided.
+      if (!soleElement.props.id) {
         injectProps.id = resolvedId
       }
 

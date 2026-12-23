@@ -408,20 +408,23 @@ describe('FormField', () => {
     expect(container.querySelector('label')!.getAttribute('for')).toBe(input.getAttribute('id'))
   })
 
-  it('does not inject id when inputId is provided (child already has the matching id)', () => {
-    // When inputId is set, the child is expected to carry it; we do not inject
-    // an id onto wrapper elements such as FormInput's icon-variant div.
+  it('injects id via inputId when child (FormInput icon variant) has no id', () => {
+    // When inputId is set and the child has no id, the resolved id is injected.
+    // FormInput with an icon variant is a React component (enhanceable); it
+    // receives the injected id on its props and passes it to the inner <input>
+    // via ...props spread.
     const { container } = render(
-      <FormField inputId="search" error="Required">
-        <FormInput
-          id="search"
-          error="Required"
-          icon={({ className }) => <svg className={className} />}
-        />
+      <FormField inputId="search" label="Search" error="Required">
+        <FormInput error="Required" icon={({ className }) => <svg className={className} />} />
       </FormField>,
     )
-    // The inner <input> retains its injected aria-describedby
+    // The inner <input> must have the resolved id
+    expect(container.querySelector('input')!.getAttribute('id')).toBe('search')
+    // aria-describedby is linked
     expect(container.querySelector('input')!.getAttribute('aria-describedby')).toBe('search-error')
+    // Label association works
+    const input = getByLabelText(container, 'Search')
+    expect(input).toBeInTheDocument()
   })
 
   it('does not enhance a native wrapper div (only form control tags and components)', () => {
@@ -432,14 +435,19 @@ describe('FormField', () => {
         </div>
       </FormField>,
     )
-    // The wrapper div must NOT receive the form-field id or aria attributes
-    const div = container.querySelector('div > div') as HTMLDivElement
-    expect(div.hasAttribute('aria-describedby')).toBe(false)
-    expect(div.getAttribute('id')).not.toBe('email')
+    // The wrapper div must NOT receive the form-field id or aria attributes.
+    // The inner input's parentElement is the wrapper div.
+    const wrapperDiv = container.querySelector('input')!.parentElement as HTMLDivElement
+    expect(wrapperDiv.hasAttribute('aria-describedby')).toBe(false)
+    expect(wrapperDiv.getAttribute('id')).not.toBe('email')
+    expect(wrapperDiv.tagName).toBe('DIV')
   })
 
   it('does not enhance fragment children', () => {
-    // Fragments pass isValidElement; they must be excluded from enhancement
+    // Fragments pass isValidElement; they must be excluded from enhancement.
+    // A fragment wrapping the sole input means soleElement is null (the fragment
+    // is filtered out, leaving 0 enhanceable elements). The input inside renders
+    // unchanged.
     const { container } = render(
       <FormField inputId="email" error="Required">
         <>
@@ -447,10 +455,10 @@ describe('FormField', () => {
         </>
       </FormField>,
     )
-    // Children is a fragment, so it is treated as multiple children and left
-    // untouched. The input inside may or may not get aria-describedby but
-    // the fragment wrapper must not receive invalid props.
     expect(container.querySelector('input')).toBeInTheDocument()
+    // The input must not have been given aria-describedby by FormField
+    // (the fragment wrapper is left untouched, so no enhancement reaches the input).
+    expect(container.querySelector('input')!.hasAttribute('aria-describedby')).toBe(false)
   })
 
   it('false/null siblings do not break label association (single real child)', () => {

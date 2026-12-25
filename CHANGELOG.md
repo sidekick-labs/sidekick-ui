@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-25
+
 ### Fixed
 
 - **`FormField` now automatically links its error message and label to the child control.** Previously, callers had to manually set `aria-describedby` on the child input to point at `{inputId}-error`, and `htmlFor` only worked when `inputId` was provided. Both are now wired automatically.
@@ -15,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Child enhancement:** when `children` is exactly one valid React element, `FormField` clones it and injects: the resolved `id` (when the child has none and either no `inputId` is provided, the child is a native form control, or the child accepts no JSX children of its own); `aria-describedby` pointing at the error element (merged with any existing value, space-separated, no duplicates) when `error` is set; and `aria-invalid={true}` when `error` is set (skipped if the child already declares `aria-invalid`). **React component children must forward `id` and aria props via `{...props}` spread** to their inner control. Component wrappers that own their own subtree (e.g. `<InputGroup><input id="email"/></InputGroup>`) are not given an injected id when `inputId` is set — the inner control already carries the correct id. Native wrapper elements (`<div>`, etc.) and React Fragments are always skipped.
   - **Multiple children** are left untouched; `inputId` continues to work as before in those cases.
   - **Existing manual wiring is preserved and merged:** if a child already carries `aria-describedby`, the error id is appended without duplication. Callers that were already passing `aria-describedby` by hand do not need to change.
+
+### Changed
+
+- **Runtime dependency floors raised:** `@radix-ui/react-accordion` `^1.2.20` → `^1.3.6`, `@radix-ui/react-alert-dialog` `^1.1.23` → `^1.2.6`, `@radix-ui/react-avatar` `^1.2.6` → `^1.3.5`, `@radix-ui/react-checkbox` `^1.3.11` → `^1.4.6`, `@radix-ui/react-dropdown-menu` `^2.1.24` → `^2.3.1`, `@radix-ui/react-label` `^2.1.15` → `^2.1.21`, `@radix-ui/react-popover` `^1.1.23` → `^1.4.1`, `@radix-ui/react-radio-group` `^1.4.7` → `^1.5.6`, `@radix-ui/react-select` `^2.3.7` → `^2.5.1`, `@radix-ui/react-separator` `^1.1.15` → `^1.2.4`, `@radix-ui/react-slot` `^1.3.3` → `^1.5.4`, `@radix-ui/react-tabs` `^1.1.21` → `^1.2.6`, `@radix-ui/react-tooltip` `^1.2.16` → `^1.5.1`, `lucide-react` `^1.50.0` → `^1.94.0` and `tailwind-merge` `^3.7.0` → `^3.7.3` (Dependabot and weekly maintenance). All are already externalized, so `dist/index.js` does not inline them; consumers resolve them transitively. A consumer pinning `lucide-react` below `^1.94.0` gets a nested copy until it bumps its own range.
 
 ## [0.14.0] - 2026-10-07
 

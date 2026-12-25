@@ -28,7 +28,7 @@ permissions: {}
 
 jobs:
   license-check:
-    uses: sidekick-labs/.github/.github/workflows/license-check.yml@352d20b6dbcd0586781242c5f36da3025904cf67 # main (sidekick-labs/.github#231)
+    uses: sidekick-labs/.github/.github/workflows/license-check.yml@c422ccaa921bff1a335a3950fae53b0881536ba9 # main (sidekick-labs/.github#231)
     permissions:
       contents: read
     with:

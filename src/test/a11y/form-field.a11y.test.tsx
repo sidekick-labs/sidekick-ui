@@ -14,10 +14,10 @@ describe('FormField (a11y)', () => {
     expect(results).toHaveNoViolations()
   })
 
-  it('has no axe violations when an error is shown', async () => {
+  it('has no axe violations when an error is shown (auto-linked, no manual aria-describedby)', async () => {
     const { container } = render(
       <FormField label="Email" inputId="email" error="Email is required">
-        <FormInput id="email" type="email" aria-describedby="email-error" />
+        <FormInput id="email" type="email" />
       </FormField>,
     )
     const results = await axe(container)
@@ -44,6 +44,26 @@ describe('FormField (a11y)', () => {
     const { container } = render(
       <FormField label="Bio" inputId="bio">
         <FormTextarea id="bio" />
+      </FormField>,
+    )
+    const results = await axe(container)
+    expect(results).toHaveNoViolations()
+  })
+
+  it('has no axe violations when inputId is omitted (auto-id)', async () => {
+    const { container } = render(
+      <FormField label="Username">
+        <FormInput type="text" />
+      </FormField>,
+    )
+    const results = await axe(container)
+    expect(results).toHaveNoViolations()
+  })
+
+  it('has no axe violations with error and auto-id', async () => {
+    const { container } = render(
+      <FormField label="Username" error="Username is required">
+        <FormInput type="text" />
       </FormField>,
     )
     const results = await axe(container)

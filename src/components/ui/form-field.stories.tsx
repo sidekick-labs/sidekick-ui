@@ -25,12 +25,7 @@ export const WithError: Story = {
   render: () => (
     <div className="w-80">
       <FormField label="Email" inputId="email-err" error="Email is required">
-        <FormInput
-          id="email-err"
-          type="email"
-          aria-describedby="email-err-error"
-          error="Email is required"
-        />
+        <FormInput id="email-err" type="email" error="Email is required" />
       </FormField>
     </div>
   ),

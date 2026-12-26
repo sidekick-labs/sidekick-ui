@@ -81,10 +81,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 2 # the scope step compares HEAD with its first parent
 
-      # Text-only changes cannot alter a story, so they skip the costly steps
-      # below while this required job still runs and reports. A path that is not
-      # listed as text here gets the full run, and so does any change this step
-      # cannot compare.
+      # Text-only changes skip the costly steps below, while this required job
+      # still runs and reports. A path that is not listed as text here gets the
+      # full run, and so does any change this step cannot compare.
+      #
+      # The risk is low, not zero. Tailwind scans nearly all of these files for
+      # class names (see the `@source not` notes in src/styles/index.css), so a
+      # word in a guide can add a rule to the stylesheet or remove one. Classes
+      # written out in a story or component are found there anyway. The Build job
+      # still compiles the stylesheet, but no pull request check looks at the
+      # result of a text-only change: the visual tests skip these paths too. The
+      # nightly visual run and the next full run of this job do look.
       - name: Check for a text-only change
         id: scope
         env:

@@ -164,6 +164,8 @@ jobs:
         if: steps.scope.outputs.text_only != 'true'
         run: npm run test:storybook
 
+      # Pull requests only: on main, pages.yml builds the same catalogue in order
+      # to publish it.
       - name: Verify Storybook builds
-        if: steps.scope.outputs.text_only != 'true'
+        if: steps.scope.outputs.text_only != 'true' && github.event_name == 'pull_request'
         run: npm run build-storybook

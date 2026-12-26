@@ -88,10 +88,11 @@ jobs:
       # The risk is low, not zero. Tailwind scans nearly all of these files for
       # class names (see the `@source not` notes in src/styles/index.css), so a
       # word in a guide can add a rule to the stylesheet or remove one. Classes
-      # written out in a story or component are found there anyway. The Build job
-      # still compiles the stylesheet, but no pull request check looks at the
-      # result of a text-only change: the visual tests skip these paths too. The
-      # nightly visual run and the next full run of this job do look.
+      # written out in a component or story are found there anyway, unless the
+      # scan leaves that file out. The Build job still compiles the stylesheet,
+      # but the visual tests also skip most of these paths (not e2e.yml or e2e/).
+      # The nightly visual run and the next full run of this job only look at
+      # stories, so a change to a rule that no story uses can go unnoticed.
       - name: Check for a text-only change
         id: scope
         env:
@@ -104,7 +105,9 @@ jobs:
               files=$(git diff --name-only --no-renames 'HEAD^1' HEAD) || files=''
             fi
           elif [ -n "$BEFORE" ] && [ "$(git rev-parse -q --verify 'HEAD^1')" = "$BEFORE" ]; then
-            # A push of exactly one commit. Larger pushes get the full run.
+            # The push put one commit on the previous tip: a single commit, or a
+            # merge commit, whose diff covers all it brought in. Other pushes
+            # get the full run.
             files=$(git diff --name-only --no-renames 'HEAD^1' HEAD) || files=''
           fi
 

@@ -81,9 +81,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 2 # the scope step compares HEAD with its first parent
 
-      # Text-only changes skip the costly steps below, while this required job
-      # still runs and reports. A path that is not listed as text here gets the
+      # Text-only pull requests skip the costly steps below, while this required
+      # job still runs and reports. A path that is not listed as text here gets the
       # full run, and so does any change this step cannot compare.
+      #
+      # Pushes to main always get the full run. A newer push cancels the run in
+      # progress (see `concurrency` above), so skipping on the newest commit alone
+      # could leave an earlier code push without finished story tests.
       #
       # The risk is low, not zero. Tailwind scans nearly all of these files for
       # class names (see the `@source not` notes in src/styles/index.css), so a
@@ -91,12 +95,10 @@ jobs:
       # written out in a component or story are found there anyway, unless the
       # scan leaves that file out. The Build job still compiles the stylesheet,
       # but the visual tests also skip most of these paths (not e2e.yml or e2e/).
-      # The nightly visual run and the next full run of this job only look at
-      # stories, so a change to a rule that no story uses can go unnoticed.
+      # The nightly visual run and this job's run on main only look at stories, so
+      # a change to a rule that no story uses can go unnoticed.
       - name: Check for a text-only change
         id: scope
-        env:
-          BEFORE: ${{ github.event.before }}
         run: |
           files=''
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
@@ -104,11 +106,6 @@ jobs:
             if git rev-parse -q --verify 'HEAD^2' > /dev/null; then
               files=$(git diff --name-only --no-renames 'HEAD^1' HEAD) || files=''
             fi
-          elif [ -n "$BEFORE" ] && [ "$(git rev-parse -q --verify 'HEAD^1')" = "$BEFORE" ]; then
-            # The push put one commit on the previous tip: a single commit, or a
-            # merge commit, whose diff covers all it brought in. Other pushes
-            # get the full run.
-            files=$(git diff --name-only --no-renames 'HEAD^1' HEAD) || files=''
           fi
 
           text_only=false
@@ -161,7 +158,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Install Playwright system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        if: steps.scope.outputs.text_only != 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
       # `@storybook/addon-vitest` mounts every story in headless Chromium

@@ -1,8 +1,11 @@
 name: Weekly Maintenance
 
 on:
+  # Monthly, on the 1st: each run is a paid agent run, and Dependabot already
+  # opens weekly dependency updates. Start it by hand for anything urgent. The
+  # file and workflow keep their names so links and run history still work.
   schedule:
-    - cron: '0 0 * * 0'
+    - cron: '0 0 1 * *'
   workflow_dispatch:
 
 permissions: {}

@@ -79,33 +79,75 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # the scope step compares HEAD with its first parent
+
+      # Text-only changes cannot alter a story, so they skip the costly steps
+      # below while this required job still runs and reports. A path that is not
+      # listed as text here gets the full run, and so does any change this step
+      # cannot compare.
+      - name: Check for a text-only change
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          files=''
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            # HEAD is the merge commit, so its first parent is the base branch.
+            if git rev-parse -q --verify 'HEAD^2' > /dev/null; then
+              files=$(git diff --name-only --no-renames 'HEAD^1' HEAD) || files=''
+            fi
+          elif [ -n "$BEFORE" ] && [ "$(git rev-parse -q --verify 'HEAD^1')" = "$BEFORE" ]; then
+            # A push of exactly one commit. Larger pushes get the full run.
+            files=$(git diff --name-only --no-renames 'HEAD^1' HEAD) || files=''
+          fi
+
+          text_only=false
+          if [ -n "$files" ]; then
+            text_only=true
+            while IFS= read -r file; do
+              case "$file" in
+                src/* | .storybook/* | .github/workflows/ci.yml) text_only=false ;;
+                *.md | LICENSE | .github/* | .agents/* | .claude/*) ;;
+                *) text_only=false ;;
+              esac
+            done <<< "$files"
+          fi
+
+          echo "text_only=$text_only" >> "$GITHUB_OUTPUT"
+          if [ "$text_only" = "true" ]; then
+            echo "Text-only change: the story tests did not need to run." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Set up Node.js
+        if: steps.scope.outputs.text_only != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
 
       - name: Install npm dependencies
+        if: steps.scope.outputs.text_only != 'true'
         run: npm ci
 
       # The Playwright version decides which browser build is installed, so the
       # cache follows that version and survives other dependency changes.
       - name: Read the Playwright version
         id: playwright-version
+        if: steps.scope.outputs.text_only != 'true'
         run: |
           version=$(node -p "require('playwright-core/package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
         id: playwright-cache
+        if: steps.scope.outputs.text_only != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
 
       - name: Install Playwright browser (chromium)
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.text_only != 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
       - name: Install Playwright system dependencies
@@ -119,7 +161,9 @@ jobs:
       # itself, so no build+serve step is needed. This is a sibling to the
       # visual-regression job in e2e.yml and does not touch its snapshots.
       - name: Run Storybook story tests
+        if: steps.scope.outputs.text_only != 'true'
         run: npm run test:storybook
 
       - name: Verify Storybook builds
+        if: steps.scope.outputs.text_only != 'true'
         run: npm run build-storybook

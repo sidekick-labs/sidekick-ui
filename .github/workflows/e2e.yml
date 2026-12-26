@@ -118,6 +118,9 @@ jobs:
           REPORT: playwright-report/results.json
         run: |
           if [ ! -f "$REPORT" ]; then
+            # Set a value: GitHub treats a missing output as equal to '0', which
+            # would skip the upload below.
+            echo "count=unknown" >> "$GITHUB_OUTPUT"
             echo "::warning::No Playwright results file, so retried tests could not be counted."
             exit 0
           fi

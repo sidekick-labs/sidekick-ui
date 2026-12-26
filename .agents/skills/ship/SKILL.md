@@ -102,7 +102,7 @@ gh pr view --json url,state 2>/dev/null || echo "No PR exists"
 Check the **content** of the diff, not just the filename — routine dependency bumps modify `package.json` without touching the `version` field and must stay in this skill:
 
 ```bash
-git diff $(git merge-base HEAD origin/main)..HEAD -- package.json | grep -E '^[-+].*"version"'
+git diff $(git merge-base HEAD origin/main) -- package.json | grep -E '^[-+].*"version"'
 ```
 
 If that produces output, the `version` field changed — **stop** and route to the release flow in `RELEASING.md`. A version bump goes in its own `chore: release vX.Y.Z` PR followed by a signed tag push, not mixed with feature/fix work. Empty output means it's safe to keep shipping through this skill.
@@ -113,13 +113,15 @@ Required by CLAUDE.md Constraint #6 before declaring a component change done. Sk
 
 ```bash
 # Identify exported symbols you changed / renamed / removed.
-git diff $(git merge-base HEAD origin/main)..HEAD -- src/index.ts src/components/
+git diff $(git merge-base HEAD origin/main) -- src/index.ts src/components/
 
 # For each renamed or removed export, grep the two consuming repos.
 # Paths assume sibling checkouts under ~/Workspace/sidekick-labs/.
 rg -n "<SymbolName>" ../sidekick-web/app/frontend/ 2>/dev/null
 rg -n "<SymbolName>" ../sidekick-harness/src/frontend/ 2>/dev/null
 ```
+
+`git diff` does not show new untracked files, so check `git status` for new components too.
 
 If a consumer references a renamed/removed export, **either** keep the change backward-compatible (re-export the old name) **or** flag in the PR body that paired consumer PRs are needed and a major-version bump is queued in the next release PR. Do not silently ship a breaking change.
 

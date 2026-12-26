@@ -58,12 +58,12 @@ jobs:
       - name: Verify built package is publishable
         run: npm run verify:dist
 
-  # Lives here — NOT in e2e.yml — deliberately. This job is a required status
-  # check on main, and e2e.yml is workflow-level path-filtered: a workflow that
-  # never triggers never reports its check at all, so GitHub leaves the required
-  # context pending forever and PRs touching only .github/** or docs can never
-  # merge. Under CI's unfiltered `pull_request` trigger it runs (and reports) on
-  # every PR. Keep the `name:` byte-identical to the required-check context.
+  # Lives here, not in e2e.yml. This job is a required status check on main, and
+  # CI's `pull_request` trigger has no path filter, so it runs (and reports) on
+  # every PR. e2e.yml has no workflow-level path filter either: its `changes` job
+  # decides whether the visual tests run, and its gate job reports either way. Do not
+  # add such a filter here: a workflow that never starts leaves its required
+  # check pending. Keep the `name:` byte-identical to the required-check context.
   a11y:
     name: Storybook story tests (render + interaction + a11y)
     runs-on: ubuntu-latest

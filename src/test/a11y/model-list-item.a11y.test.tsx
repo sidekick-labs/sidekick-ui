@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { describe, it, expect } from 'vitest'
 import { axe } from 'vitest-axe'
 import { ModelListItem } from '@/components/business/model-list-item'
@@ -27,10 +27,16 @@ describe('ModelListItem (a11y)', () => {
     expect(results).toHaveNoViolations()
   })
 
-  // When `onSelect` is provided, the row gets `role="button"` while still
-  // containing the capability tooltip <button>s, which axe flags as
-  // `nested-interactive`. This is a real component issue (selectable rows
-  // shouldn't host nested buttons) — tracked as todo so we don't restructure
-  // the component in this PR.
-  it.todo('has no axe violations for a selectable item (selected)')
+  it('has no axe violations for a selectable item (selected)', async () => {
+    const { container } = render(
+      <TooltipProvider>
+        <ModelListItem model={baseModel} selected onSelect={() => {}} />
+      </TooltipProvider>,
+    )
+    const row = screen.getByRole('button', { name: /GPT-4o/ })
+    expect(row).toHaveAttribute('aria-pressed', 'true')
+    expect(row.querySelector('button')).toBeNull()
+    const results = await axe(container)
+    expect(results).toHaveNoViolations()
+  })
 })

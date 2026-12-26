@@ -82,12 +82,20 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      # The Playwright version decides which browser build is installed, so the
+      # cache follows that version and survives other dependency changes.
+      - name: Read the Playwright version
+        id: playwright-version
+        run: |
+          version=$(node -p "require('playwright-core/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Cache Playwright browsers
         id: playwright-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
@@ -98,10 +106,39 @@ jobs:
         run: npx playwright install-deps chromium
 
       - name: Run Playwright tests
+        id: tests
         run: npm run test:e2e
 
+      # A test that fails and then passes on a retry leaves the job green. List
+      # those tests in the run summary so an unstable story gets noticed.
+      - name: Report tests that passed only on a retry
+        id: flaky
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        env:
+          REPORT: playwright-report/results.json
+        run: |
+          if [ ! -f "$REPORT" ]; then
+            # Set a value: GitHub treats a missing output as equal to '0', which
+            # would skip the upload below.
+            echo "count=unknown" >> "$GITHUB_OUTPUT"
+            echo "::warning::No Playwright results file, so retried tests could not be counted."
+            exit 0
+          fi
+          count=$(jq '.stats.flaky' "$REPORT")
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" = "0" ]; then
+            exit 0
+          fi
+          echo "::warning::$count visual test(s) passed only on a retry. See the run summary."
+          {
+            echo "### Visual tests that passed only on a retry"
+            jq -r '.. | objects | select(has("tests")) | select(any(.tests[]; .status == "flaky")) | "- `\(.title)`"' "$REPORT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Only when there is something to look at: a failure, a test that needed a
+      # retry, or a retry count that could not be read.
       - name: Upload Playwright report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (failure() || steps.flaky.outputs.count != '0') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report

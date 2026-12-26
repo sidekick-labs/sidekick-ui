@@ -11,8 +11,9 @@ name: Visual Baselines
 #
 # HOW TO USE
 #   1. Add/adjust the tests in `e2e/storybook.spec.ts`.
-#   2. Push the branch (any `visual-baselines/**` branch triggers this), or run
-#      it from the Actions tab (workflow_dispatch, once it is on main).
+#   2. Push the branch (a push to any `visual-baselines/**` branch triggers this,
+#      unless it only changes, adds or deletes snapshot pictures), or run it from
+#      the Actions tab (workflow_dispatch, once it is on main).
 #   3. Download the `visual-baselines` artifact from the run.
 #   4. Unzip it over `e2e/storybook.spec.ts-snapshots/`, eyeball every PNG, then
 #      commit them yourself (signed) — the runner deliberately does not push.
@@ -24,6 +25,10 @@ on:
   push:
     branches:
       - 'visual-baselines/**'
+    # Pushing only the downloaded pictures (step 4) must not regenerate them all
+    # again. Use workflow_dispatch to force a run.
+    paths-ignore:
+      - 'e2e/storybook.spec.ts-snapshots/**'
 
 permissions: {}
 

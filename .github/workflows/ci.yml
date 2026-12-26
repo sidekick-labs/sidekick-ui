@@ -89,12 +89,20 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      # The Playwright version decides which browser build is installed, so the
+      # cache follows that version and survives other dependency changes.
+      - name: Read the Playwright version
+        id: playwright-version
+        run: |
+          version=$(node -p "require('playwright-core/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Cache Playwright browsers
         id: playwright-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
 
       - name: Install Playwright browser (chromium)
         if: steps.playwright-cache.outputs.cache-hit != 'true'

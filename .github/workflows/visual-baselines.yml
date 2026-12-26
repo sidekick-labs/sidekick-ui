@@ -24,6 +24,10 @@ on:
   push:
     branches:
       - 'visual-baselines/**'
+    # Pushing only the downloaded pictures (step 4) must not regenerate them all
+    # again. Use workflow_dispatch to force a run.
+    paths-ignore:
+      - 'e2e/storybook.spec.ts-snapshots/**'
 
 permissions: {}
 

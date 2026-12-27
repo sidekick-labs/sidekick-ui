@@ -94,9 +94,10 @@ jobs:
       # word in a guide can add a rule to the stylesheet or remove one. Classes
       # written out in a component or story are found there anyway, unless the
       # scan leaves that file out. The Build job still compiles the stylesheet,
-      # but the visual tests also skip most of these paths (not e2e.yml or e2e/).
-      # The nightly visual run and this job's run on main only look at stories, so
-      # a change to a rule that no story uses can go unnoticed.
+      # but on a pull request the visual tests also skip most of these paths (not
+      # e2e.yml or e2e/). The visual runs on main (every push, and nightly) and
+      # this job's run on main only look at stories, so a change to a rule that
+      # no story uses can go unnoticed.
       - name: Check for a text-only change
         id: scope
         run: |

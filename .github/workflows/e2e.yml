@@ -34,13 +34,16 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      # schedule / workflow_dispatch have no diff base, so force the full run.
-      visual: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.visual == 'true' }}
+      # Only pull requests select by path. Every push to main runs in full: a
+      # newer push cancels the run in progress (see `concurrency` above), so
+      # skipping on the newest push alone could leave an earlier change
+      # untested. schedule / workflow_dispatch have no diff base.
+      visual: ${{ github.event_name != 'pull_request' || steps.filter.outputs.visual == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        if: github.event_name == 'pull_request'
         with:
           filters: |
             visual:

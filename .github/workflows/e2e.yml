@@ -153,10 +153,10 @@ jobs:
   visual_gate:
     name: Visual regression gate
     needs: [changes, e2e]
-    # `!cancelled()` rather than the implicit `success()` over `needs`: a
-    # skipped job never satisfies a required status check, so this job must run
-    # even when the matrix above did not, and decide explicitly.
-    if: ${{ !cancelled() }}
+    # `always()`, not `!cancelled()`: GitHub reports a job skipped by its own
+    # condition as "Success", even on a required check. So this job runs even
+    # when the run is cancelled or `e2e` did not run, and decides explicitly.
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -164,8 +164,10 @@ jobs:
 
     steps:
       - name: Aggregate the visual regression result
+        if: ${{ always() }}
         env:
           CHANGES: ${{ needs.changes.result }}
+          VISUAL: ${{ needs.changes.outputs.visual }}
           RESULT: ${{ needs.e2e.result }}
         run: |
           echo "change detection result: $CHANGES"
@@ -185,6 +187,12 @@ jobs:
               # `changes.outputs.visual` was false — nothing that can move a
               # pixel was touched (e.g. a README-only PR). Pass, or a required
               # check would block every docs-only PR forever.
+              # A skip when the suite was wanted (a cancelled run) must fail.
+              if [ "$VISUAL" != "false" ]; then
+                echo "::error::The visual regression suite was needed but did not run."
+                echo "Visual regression FAILED (suite did not run)." >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
               echo "No visual-affecting changes — Playwright suite did not need to run." >> "$GITHUB_STEP_SUMMARY"
               ;;
             *)
